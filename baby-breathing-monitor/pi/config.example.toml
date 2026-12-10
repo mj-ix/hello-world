@@ -1,0 +1,29 @@
+# Copy to config.local.toml, edit, and run:  python -m breathmon --config config.local.toml
+# Every key is optional; anything left out keeps its default.
+
+[sensor]
+# Distance window (metres from the sensor face) where the baby's chest is.
+range_start_m = 0.3
+range_end_m = 0.9
+update_rate_hz = 60
+gain = 0.6
+host = "localhost"        # Acconeer exploration server
+
+[processing]
+# Newborns: 30-60 breaths/min. For testing on an adult, use min_bpm = 6.
+min_bpm = 15
+max_bpm = 78
+window_s = 10
+min_snr = 50
+motion_rad_per_s = 10
+
+[monitor]
+no_breathing_alarm_s = 20
+motion_grace_s = 10
+amplitude_drop_ratio = 0.2
+sensor_timeout_s = 3
+
+[server]
+host = "127.0.0.1"
+port = 8080
+# token = "set-a-long-random-string-or-use-BREATHMON_TOKEN"

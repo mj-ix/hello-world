@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathing monitor (debug view)</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 16px; max-width: 900px; margin-inline: auto; }
+  h1 { font-size: 1rem; font-weight: 600; margin: 0 0 12px; opacity: .7; }
+  #state { font-size: 2rem; font-weight: 700; padding: 12px 16px; border-radius: 12px; }
+  .breathing { background: #d8f3dc; color: #1b4332; }
+  .moving { background: #e0ecff; color: #1d3a6e; }
+  .starting, .checking { background: #fff3cd; color: #664d03; }
+  .no_breathing, .sensor_fault { background: #f8d7da; color: #842029; }
+  #bpm { font-size: 3rem; font-variant-numeric: tabular-nums; margin: 12px 0 0; }
+  #details { font: 0.85rem ui-monospace, monospace; opacity: .75; margin: 8px 0 16px; }
+  canvas { width: 100%; height: 200px; border: 1px solid #8884; border-radius: 8px; }
+  #events { font-size: .85rem; margin-top: 16px; padding-left: 18px; }
+  #conn { font-size: .8rem; opacity: .6; }
+</style>
+</head>
+<body>
+<h1>Breathing monitor: developer view <span id="conn">(connecting...)</span></h1>
+<div id="state" class="starting">Starting</div>
+<div id="bpm">-- <small>breaths/min</small></div>
+<div id="details"></div>
+<canvas id="wave" width="900" height="200"></canvas>
+<ol id="events" reversed></ol>
+<script>
+"use strict";
+const token = new URLSearchParams(location.search).get("token");
+const wsUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" +
+  (token ? "?token=" + encodeURIComponent(token) : "");
+const WINDOW_S = 30;
+let samples = [];
+const $ = (id) => document.getElementById(id);
+
+function showStatus(s) {
+  if (!s) return;
+  const el = $("state");
+  el.className = s.state;
+  el.textContent = s.message;
+  $("bpm").innerHTML = (s.bpm != null ? s.bpm.toFixed(0) : "--") + " <small>breaths/min</small>";
+  $("details").textContent =
+    `state=${s.state} snr=${s.snr} motion=${s.motion} amplitude=${s.amplitude} quiet=${s.quiet_s}s`;
+}
+
+function addEvents(evs) {
+  for (const e of evs || []) {
+    const li = document.createElement("li");
+    li.textContent = new Date(e.t * 1000).toLocaleTimeString() + " - " + e.message;
+    $("events").prepend(li);
+  }
+}
+
+function draw() {
+  const c = $("wave"), g = c.getContext("2d");
+  const w = c.width, h = c.height;
+  g.clearRect(0, 0, w, h);
+  if (samples.length < 2) return requestAnimationFrame(draw);
+  const tEnd = samples[samples.length - 1][0], tStart = tEnd - WINDOW_S;
+  const vis = samples.filter(([t]) => t >= tStart);
+  const peak = Math.max(0.02, ...vis.map(([, v]) => Math.abs(v)));
+  g.strokeStyle = "#2a9d8f"; g.lineWidth = 2; g.beginPath();
+  vis.forEach(([t, v], i) => {
+    const x = (t - tStart) / WINDOW_S * w, y = h / 2 - v / peak * (h / 2 - 8);
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  });
+  g.stroke();
+  requestAnimationFrame(draw);
+}
+
+function connect() {
+  const ws = new WebSocket(wsUrl);
+  ws.onopen = () => $("conn").textContent = "(live)";
+  ws.onclose = () => { $("conn").textContent = "(disconnected, retrying...)"; setTimeout(connect, 2000); };
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.type === "snapshot") { samples = m.waveform; addEvents(m.events); }
+    else { samples.push(...m.samples); addEvents(m.events); }
+    if (samples.length > 2000) samples = samples.slice(-2000);
+    showStatus(m.status);
+  };
+}
+connect();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

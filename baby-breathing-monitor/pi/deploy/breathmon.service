@@ -1,0 +1,19 @@
+# systemd unit for the Pi. Install with:
+#   sudo cp deploy/breathmon.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now breathmon
+# Put BREATHMON_TOKEN=... in /etc/breathmon.env (chmod 600).
+[Unit]
+Description=Baby breathing monitor (A111 radar)
+After=network-online.target acc-exploration-server.service
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/hello-world/baby-breathing-monitor/pi
+EnvironmentFile=-/etc/breathmon.env
+ExecStart=/home/pi/hello-world/baby-breathing-monitor/.venv/bin/python -m breathmon --source acconeer --config config.local.toml --listen 0.0.0.0
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
